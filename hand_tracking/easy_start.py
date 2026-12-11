@@ -30,7 +30,7 @@ def check_installation():
             print(f"  - {pkg}")
         print()
         print("Installing...")
-        subprocess.check_call([sys.executable, '-m', 'pip', 'install'] + missing)
+        subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--break-system-packages'] + missing)
         print("✓ Installation complete!")
     
     return True
