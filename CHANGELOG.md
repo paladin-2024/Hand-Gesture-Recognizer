@@ -2,6 +2,22 @@
 
 All notable changes to the Hand Tracking module will be documented in this file.
 
+## [2.0.0] - 2026-12-26
+
+### Changed
+- Rebuilt around one tracker (`hand_tracker.py`) and one gesture recognizer
+  (`gesture_recognizer.py`), shared by the desktop UI and the demo.
+- Moved from MediaPipe's removed `solutions` API to `HandLandmarker`. The model is
+  downloaded on first run.
+- One entry point, `python -m hand_tracking`, and one launcher, `run.sh`.
+- `HandTracker.process_frame` returns a list of (21, 2) pixel arrays, and
+  `recognize_gesture(hand)` replaces the `GestureRecognizer` class.
+- `config.py` settings now apply to the whole application.
+
+### Removed
+- The other launchers and install scripts, `example_usage.py`, `imutils`, and the
+  documentation that repeated the README.
+
 ## [1.0.0] - 2026-12-12
 
 ### Initial Release

@@ -1,13 +1,6 @@
-"""Hand Tracking Computer Vision Module."""
+"""Webcam hand tracking and gesture recognition."""
 
-from .hand_tracker import HandTracker, HandLandmark
-from .gesture_recognizer import GestureRecognizer
-from .desktop_ui import HandTrackingApp, run_hand_tracking_app
+from .gesture_recognizer import recognize_gesture
+from .hand_tracker import HandTracker, draw_hands
 
-__all__ = [
-    'HandTracker',
-    'HandLandmark',
-    'GestureRecognizer',
-    'HandTrackingApp',
-    'run_hand_tracking_app'
-]
+__all__ = ["HandTracker", "draw_hands", "recognize_gesture"]

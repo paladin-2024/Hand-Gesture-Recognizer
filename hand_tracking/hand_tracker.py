@@ -1,141 +1,89 @@
-"""Hand Tracker using MediaPipe Hands."""
+"""Hand detection with MediaPipe, plus the camera and drawing helpers."""
+
+import http.client
+import os
+import time
+import urllib.request
 
 import cv2
 import mediapipe as mp
-from dataclasses import dataclass
+import numpy as np
+from mediapipe.tasks.python import BaseOptions, vision
 
-@dataclass
-class HandLandmark:
-    """Represents a hand landmark point."""
-    x: float
-    y: float
-    z: float
-    
-    @property
-    def position(self) -> tuple[float, float]:
-        return (self.x, self.y)
+from . import config
+
+
+def ensure_model():
+    """Download the hand model if it is not there yet."""
+    if config.MODEL_PATH.exists():
+        return
+    print(f"Downloading hand model to {config.MODEL_PATH} ...")
+    # Rename only once complete, so an interrupted download is never used.
+    part = config.MODEL_PATH.with_name(config.MODEL_PATH.name + ".part")
+    try:
+        with urllib.request.urlopen(config.MODEL_URL, timeout=30) as response:
+            data = response.read()
+        part.write_bytes(data)
+        os.replace(part, config.MODEL_PATH)
+    except (OSError, http.client.HTTPException) as e:
+        raise RuntimeError(
+            f"Could not download the hand model: {e}\n"
+            f"Check your connection, or download {config.MODEL_URL}\n"
+            f"yourself and save it as {config.MODEL_PATH}"
+        ) from e
+
+
+def open_camera(index):
+    """Open a webcam at the configured size."""
+    camera = cv2.VideoCapture(index)
+    if not camera.isOpened():
+        camera.release()
+        raise RuntimeError(f"Could not open camera {index}")
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, config.CAPTURE_WIDTH)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, config.CAPTURE_HEIGHT)
+    return camera
 
 
 class HandTracker:
-    """Tracks hands and extracts landmarks from video frames."""
-    
-    def __init__(self, max_hands=2, detection_confidence=0.7):
-        """
-        Initialize hand tracker.
-        
-        Args:
-            max_hands: Maximum number of hands to track (default 2)
-            detection_confidence: Confidence threshold for hand detection (default 0.7)
-        """
-        self.mp_hands = mp.solutions.hands
-        self.hands = self.mp_hands.Hands(
-            static_image_mode=False,
-            max_num_hands=max_hands,
-            model_complexity=0,  # Use fast mode
-            min_detection_confidence=detection_confidence,
-            min_tracking_confidence=0.5
-        )
-        self.mp_draw = mp.solutions.drawing_utils
-        self.hand_detected = False
-    
-    def process_frame(self, frame) -> tuple[int, list[HandLandmark]]:
-        """
-        Process a video frame to detect and track hands.
-        
-        Args:
-            frame: OpenCV BGR frame
-            
-        Returns:
-            Tuple of (number of hands detected, list of hand landmarks for each hand)
-        """
-        # Flip the frame horizontally for MediaPipe processing
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        height, width = rgb_frame.shape[:2]
-        
-        results = self.hands.process(rgb_frame)
-        
-        if results.multi_hand_landmarks is None:
-            return (0, [])
-        
-        self.hand_detected = True
-        
-        hands_landmarks = []
-        for landmark_set in results.multi_hand_landmarks:
-            landmarks = []
-            # Extract all 21 hand landmarks
-            for i in range(self.mp_hands.HOLANDMARKS_COUNT):
-                landmark = landmark_set.landmark[i]
-                x, y = (
-                    int(landmark.x * width),
-                    int(landmark.y * height)
-                )
-                z = int(landmark.z * width) if landmark.z else 0
-                landmarks.append(HandLandmark(x, y, z))
-            hands_landmarks.append(landmarks)
-        
-        return (len(results.multi_hand_landmarks), hands_landmarks)
-    
-    def draw_landmarks(self, frame, num_hands: int = None, hand_landmarks: list = None) -> cv2.ndarray:
-        """
-        Draw hand landmarks and connections on the frame.
-        
-        Args:
-            frame: OpenCV BGR frame
-            num_hands: Number of hands to draw (optional)
-            hand_landmarks: List of hand landmark sets (optional)
-            
-        Returns:
-            Modified frame with landmarks drawn
-        """
-        if num_hands is None:
-            num_hands = len(self.hands.landmark_set.multi_hand_landmarks) if self.hands else 0
-        
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        
-        for i, landmark_set in enumerate(self.hands.landmark_set.multi_hand_landmarks[:num_hands]):
-            # Draw connections between landmarks
-            self.mp_draw.draw_landmarks(
-                frame, 
-                landmark_set, 
-                self.mp_hands.HAND_CONNECTIONS,
-                landmarker_color=self.mp_draw.DrawingSpec(color=(255, 0, 0), thickness=2)
-            )
-            
-            # Draw palm box with background
-            landmarks = landmark_set.landmark
-            
-            # Connect wrist to center of palm
-            self.mp_draw.draw_line(
-                frame, 
-                [landmarks[0], landmarks[9]], 
-                color=(255, 0, 0), 
-                width=3
-            )
-            
-            # Draw hand index finger
-            self.mp_draw.draw_line(
-                frame, 
-                [landmarks[8], landmarks[12]], 
-                color=(0, 255, 0), 
-                width=2
-            )
-            
-            # Draw thumb line
-            self.mp_draw.draw_line(
-                frame, 
-                [landmarks[4], landmarks[3]], 
-                color=(0, 255, 255), 
-                width=1
-            )
-        
-        return frame
-    
-    def is_hand_detected(self) -> bool:
-        """Check if a hand has been detected."""
-        return self.hand_detected
-    
-    def get_landmarks(self) -> list[HandLandmark]:
-        """Get all detected hand landmarks."""
-        # This would need to be called from the process_frame result
-        return []
+    """Finds hands in consecutive video frames."""
 
+    def __init__(self, max_hands=config.MAX_HANDS,
+                 detection_confidence=config.DETECTION_CONFIDENCE):
+        ensure_model()
+        self._landmarker = vision.HandLandmarker.create_from_options(
+            vision.HandLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(config.MODEL_PATH)),
+                running_mode=vision.RunningMode.VIDEO,
+                num_hands=max_hands,
+                min_hand_detection_confidence=detection_confidence,
+            )
+        )
+        self._last_ms = -1
+
+    def process_frame(self, frame):
+        """Return one (21, 2) array of pixel coordinates per hand in a BGR frame."""
+        height, width = frame.shape[:2]
+        image = mp.Image(
+            image_format=mp.ImageFormat.SRGB,
+            data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
+        )
+        # MediaPipe rejects timestamps that do not increase.
+        self._last_ms = max(self._last_ms + 1, int(time.monotonic() * 1000))
+        result = self._landmarker.detect_for_video(image, self._last_ms)
+        return [
+            np.array([(point.x * width, point.y * height) for point in hand])
+            for hand in result.hand_landmarks
+        ]
+
+    def close(self):
+        self._landmarker.close()
+
+
+def draw_hands(frame, hands):
+    """Draw each hand's skeleton onto the frame."""
+    for hand in hands:
+        points = [(int(x), int(y)) for x, y in hand]
+        for line in vision.HandLandmarksConnections.HAND_CONNECTIONS:
+            cv2.line(frame, points[line.start], points[line.end], (0, 255, 0), 2)
+        for point in points:
+            cv2.circle(frame, point, 4, (0, 0, 255), -1)

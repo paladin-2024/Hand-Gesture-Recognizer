@@ -111,7 +111,7 @@ git reset HEAD file.py  # Remove from staging area
 
 # Checkout files
 git checkout master    # Switch branches
-git checkout HEAD~1 hand_tracking/main.py  # Revert last change
+git checkout HEAD~1 hand_tracking/desktop_ui.py  # Revert last change
 
 # View and edit previous commit message
 git rebase -i origin/master  # Interactive rebase to edit commits
@@ -195,7 +195,7 @@ Subsequent commits follow the same pattern:
 
 ```bash
 # Make changes to files
-nano hand_tracking/main.py
+nano hand_tracking/desktop_ui.py
 
 # Add and commit
 git add .
