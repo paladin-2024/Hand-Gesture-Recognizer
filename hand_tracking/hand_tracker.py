@@ -80,10 +80,17 @@ class HandTracker:
 
 
 def draw_hands(frame, hands):
-    """Draw each hand's skeleton onto the frame."""
-    for hand in hands:
-        points = [(int(x), int(y)) for x, y in hand]
-        for line in vision.HandLandmarksConnections.HAND_CONNECTIONS:
-            cv2.line(frame, points[line.start], points[line.end], (0, 255, 0), 2)
-        for point in points:
-            cv2.circle(frame, point, 4, (0, 0, 255), -1)
+    """Draw each hand's skeleton onto the frame as glowing lines in its own colour."""
+    if not hands:
+        return
+    glow = frame.copy()
+    for image, width in ((glow, 12), (frame, 2)):
+        if image is frame:
+            cv2.addWeighted(glow, 0.35, frame, 0.65, 0, dst=frame)
+        for i, hand in enumerate(hands):
+            color = config.HAND_COLORS[i % len(config.HAND_COLORS)][::-1]  # BGR
+            points = [(int(x), int(y)) for x, y in hand]
+            for line in vision.HandLandmarksConnections.HAND_CONNECTIONS:
+                cv2.line(image, points[line.start], points[line.end], color, width, cv2.LINE_AA)
+            for point in points:
+                cv2.circle(image, point, width + 1, color, -1, cv2.LINE_AA)

@@ -25,6 +25,8 @@ The first run creates `.venv`, installs the dependencies and downloads the hand 
 | Stop | all except the thumb |
 | Open Hand | all |
 
+In the desktop window, each hand has its own colour, and the diagram beside the video lights up the fingers the app sees as extended.
+
 Any other combination shows as "Unknown". To add a gesture, add its finger pattern to `GESTURES` in `hand_tracking/gesture_recognizer.py`.
 
 ## Use from Python

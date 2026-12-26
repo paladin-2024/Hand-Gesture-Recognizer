@@ -12,6 +12,8 @@ All notable changes to the Hand Tracking module will be documented in this file.
 - One entry point, `python -m hand_tracking`, and one launcher, `run.sh`.
 - `HandTracker.process_frame` returns a list of (21, 2) pixel arrays, and
   `recognize_gesture(hand)` replaces the `GestureRecognizer` class.
+- New desktop look: glowing skeletons in one colour per hand, and a live diagram of
+  which fingers are extended.
 - `config.py` settings now apply to the whole application.
 
 ### Removed

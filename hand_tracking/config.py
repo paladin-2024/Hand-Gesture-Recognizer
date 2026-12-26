@@ -22,3 +22,6 @@ DETECTION_CONFIDENCE = 0.7
 # wrist than its middle joint (for the thumb: from the little finger's base).
 # Raise it if curled fingers are counted as extended.
 EXTENDED_RATIO = 1.0
+
+# One RGB colour per hand, used for its skeleton and its status display
+HAND_COLORS = ((92, 242, 227), (255, 111, 174))
